@@ -596,7 +596,7 @@ widget App {
             } else {
                 var svg = build_svg(.px)
                 try {
-                    var back = export_svg(.export_path, svg)
+                    var back = export_svg(.export_path, svg).await
                     if back == svg {
                         .status = "exported"
                     } else {

@@ -27,6 +27,7 @@ auto run -r vue --server vm # 浏览器（vue）档：front 17834 + 后端 17835
 python tests/basic/verify_basic.py --profile vm    # 50 项（001 V组 + 002 P组）
 python tests/basic/verify_basic.py --profile vue   # 45 项（17834/17835 需空闲；运行自有持久浏览器 profile）
 AUTO_BIN=<auto CLI> python tests/desktop_mcp.py    # VM 轨回归 31 项（必须显式指定 AUTO_BIN）
+AUTO_UI_TOOL_BIN=<auto-ui-tool.exe> python -m unittest discover -s tests -p ace_acceptance.py -v  # ACE 验收
 ```
 
 能力范围与合同见 [docs/specs/paint/basic-capabilities.md](docs/specs/paint/basic-capabilities.md)；独立运行边界（两 profile、存储身份、冷准备、后端生命周期）见 [docs/specs/paint/standalone-runtime.md](docs/specs/paint/standalone-runtime.md)。
