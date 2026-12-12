@@ -33,7 +33,7 @@ style wrap_row = "items-center gap-2 flex-wrap"
 
 widget App {
     msg {
-        Init, SetTool(str), SetCur(str), Paint(int), Fill(int), SetPx(int, str),
+        Init, RestoreProject(str), RestoreLegacy(str), SetTool(str), SetCur(str), Paint(int), Fill(int), SetPx(int, str),
         PushUndo, Undo, Redo, ApplySnap(str), Clear, New, Save, Load, SetPath(str), Export
     }
 
@@ -49,7 +49,15 @@ widget App {
         mode: "dark"
     }
 
+    // Native ACE restores durable values separately from the editable canvas.
+    bind {
+        "storage:paint.project.v2:project" -> .RestoreProject
+        "storage:paint.canvas.v1:legacy" -> .RestoreLegacy
+    }
+
     model {
+        var project str = ""
+        var legacy str = ""
         // ---- 颜色词汇表（hex 真值；白色 = 橡皮色）----
         var white str = "#ffffff"
         var palette = [
@@ -500,10 +508,14 @@ widget App {
         // 比对一致才置 saved。Load：优先 v2（版本/尺寸/逐项色值全验）；无
         // v2 时只读迁移 v1（类串 → hex，非 256 项/非词汇表色拒绝）；坏数据
         // 一律不改当前画布。----
+        .RestoreProject(value) -> { .project = value }
+        .RestoreLegacy(value) -> { .legacy = value }
+
         .Save -> {
             var v2 = "PAINT-V2|16|16|" + .px.join("|")
             storage.set("paint.project.v2", v2)
             if storage.get("paint.project.v2") == v2 {
+                .project = v2
                 .saved = "1"
                 .status = "saved"
             } else {
@@ -515,6 +527,7 @@ widget App {
         .Load -> {
             var handled int = 0
             var v2 = storage.get("paint.project.v2")
+            if v2 == "" { v2 = .project }
             if v2 != "" {
                 var parts = v2.split("|")
                 if parts.len() == 259 {
@@ -552,6 +565,7 @@ widget App {
             }
             if handled == 0 {
                 var v1 = storage.get("paint.canvas.v1")
+                if v1 == "" { v1 = .legacy }
                 if v1 != "" {
                     var parts1 = v1.split("|")
                     if parts1.len() == 256 {

@@ -108,6 +108,56 @@ def run_ace_paint(
 
 
 class PaintAceAcceptanceTests(unittest.TestCase):
+    def test_durable_pixels_undo_bad_load_and_legacy_restore(self) -> None:
+        from unittest.mock import patch
+        from xml.etree import ElementTree
+
+        def run(*actions: str) -> dict:
+            _, ev = run_ace_paint(
+                script=",".join(f"{4*i}:send:0:{op}" for i, op in enumerate(actions, 1)),
+                min_frames=4 * len(actions) + 8,
+            )
+            return package_states(ev)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            path = root / "paint.json"
+            svg = root / "画布 1.svg"
+            expected = ["#ef4444"] + ["#ffffff"] * 255
+            with patch.dict(os.environ, {"AUTO_VM_STORAGE_FILE": str(path)}):
+                self.assertEqual(
+                    run("SetCur:#ef4444", "Paint:0", "Paint:255", "Undo", "Save")["status"],
+                    "saved",
+                )
+                data = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(
+                    data["paint.project.v2"].split("|"), ["PAINT-V2", "16", "16", *expected]
+                )
+                reopened = run("Load", f"SetPath:{svg}", "Export")
+                self.assertEqual(reopened["status"], "exported")
+                cells = list(ElementTree.parse(svg).getroot())
+                self.assertEqual(len(cells), 2)
+                self.assertEqual(cells[0].get("fill"), "#ffffff")
+                self.assertEqual(cells[1].attrib, dict(x="0", y="0", width="1", height="1", fill="#ef4444"))
+                self.assertEqual(run("Load", f"SetPath:{root}", "Export")["status"], "export failed")
+                self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["paint.project.v2"], data["paint.project.v2"])
+
+                data["paint.project.v2"] = data["paint.project.v2"][:-7] + "#invalid"
+                path.write_text(json.dumps(data), encoding="utf-8")
+                self.assertEqual(run("Paint:17", "Load")["status"], "bad save data")
+                run("Paint:17", "Load", f"SetPath:{svg}", "Export")
+                cells = list(ElementTree.parse(svg).getroot())
+                self.assertEqual(len(cells), 2)
+                self.assertEqual(cells[1].attrib, dict(x="1", y="1", width="1", height="1", fill="#111827"))
+
+                legacy = "|".join(f" bg-[{c}] " for c in expected)
+                path.write_text(json.dumps({"paint.canvas.v1": legacy}), encoding="utf-8")
+                self.assertEqual(run("Load")["status"], "loaded v1")
+                run("Load", "Save")
+                migrated = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(migrated["paint.project.v2"].split("|")[3:], expected)
+                self.assertEqual(migrated["paint.canvas.v1"], legacy)
+
     def test_01_paint_tools_undo_redo_and_clear(self) -> None:
         """Paint pixels, undo/redo, switch tools (fill/eraser), and clear/new."""
         _, ev_paint = run_ace_paint(
